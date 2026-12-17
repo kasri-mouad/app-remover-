@@ -15,7 +15,7 @@ Made to help beginners remove apps and see details about them.
 - System parts of your desktop are locked and cannot be deleted by mistake
 
 ## Install
-Download `app-remover_1.0.0_all.deb` from the **Releases** page, then:
+Download `app-remover_1.0.0_all.deb` from this page, then:
 
 ```
 sudo apt install ./app-remover_1.0.0_all.deb
