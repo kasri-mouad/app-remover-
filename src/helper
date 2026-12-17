@@ -1,0 +1,47 @@
+#!/usr/bin/python3 -I
+"""Runs as root through pkexec. Re-checks everything; never takes a list of files."""
+import os, re, subprocess, sys
+
+sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
+import core
+
+
+def main():
+    if len(sys.argv) != 3:
+        sys.exit("usage: helper remove-deb|remove-snap|remove-flatpak|remove-manual TARGET")
+    action, target = sys.argv[1:]
+    env = {"PATH": "/usr/sbin:/usr/bin:/sbin:/bin", "DEBIAN_FRONTEND": "noninteractive", "LC_ALL": "C.UTF-8"}
+    if action != "remove-manual" and not re.match(r"^[A-Za-z0-9][A-Za-z0-9+._:/-]*$", target):
+        sys.exit("Invalid name")
+    if action == "remove-deb":
+        remove, _, blocked = core.apt_plan(target)
+        if blocked:
+            sys.exit("Refused: this would remove system packages: " + ", ".join(blocked))
+        cmd = ["apt-get", "purge", "-y", "--", target, *[p for p in remove if p != target]]
+    elif action == "remove-snap":
+        if re.match(r"^(snapd|core\d*|bare)$", target):
+            sys.exit("Refused: part of the snap system")
+        cmd = ["snap", "remove", "--purge", target]
+    elif action == "remove-flatpak":
+        cmd = ["flatpak", "uninstall", "--system", "-y", "--noninteractive", target]
+    elif action == "remove-manual":
+        path = os.path.abspath(target)
+        if path != target or not any(core.inside(path, d) for d in core.SYSTEM_DIRS[:2]):
+            sys.exit("Not a system menu entry")
+        apps = core.scan(only=path)
+        if not apps or apps[0]["type"] not in ("Manual install", "AppImage", "Shortcut / web app"):
+            sys.exit("Refused: this is not a manually installed app")
+        for f in core.app_files(apps[0]):
+            if not core.inside(f, core.HOME):
+                core.delete_path(f, as_root=True)
+        return
+    else:
+        sys.exit("Unknown action")
+    sys.exit(subprocess.run(cmd, env=env, stdin=subprocess.DEVNULL).returncode)
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except (RuntimeError, OSError) as e:
+        sys.exit(str(e))
